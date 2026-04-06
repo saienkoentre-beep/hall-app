@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Холл · Екран викладача</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0F172A;color:#F8FAFC;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.topbar{display:flex;align-items:center;gap:12px;padding:10px 20px;background:#1E293B;border-bottom:1px solid #334155;flex-shrink:0}
+.topbar-title{font-size:15px;font-weight:600}
+.pill{font-size:12px;padding:4px 12px;border-radius:20px;border:1px solid #334155;color:#94A3B8}
+.pill.green{border-color:#1D9E75;color:#6EE7B7;background:#0D2E22}
+.btn{padding:7px 16px;border-radius:8px;border:1px solid #334155;background:transparent;color:#F8FAFC;font-size:13px;cursor:pointer;transition:all .15s}
+.btn:hover{background:#334155}
+.btn.primary{background:#1D9E75;border-color:#1D9E75}
+.btn.primary:hover{background:#0F6E56}
+.btn.danger{background:#7F1D1D;border-color:#991B1B}
+.btn:disabled{opacity:.4;pointer-events:none}
+.ml{margin-left:auto}
+
+/* SETUP */
+.setup{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:20px;padding:32px}
+.setup h1{font-size:24px;font-weight:700;text-align:center}
+.setup p{font-size:14px;color:#94A3B8;text-align:center;max-width:500px;line-height:1.6}
+.setup input{padding:12px 16px;border-radius:10px;border:1px solid #334155;background:#1E293B;color:#F8FAFC;font-size:15px;width:320px}
+.setup-meta{display:flex;gap:16px}
+.setup-meta-item{background:#1E293B;border:1px solid #334155;border-radius:10px;padding:12px 20px;text-align:center}
+.setup-meta-item .num{font-size:24px;font-weight:700;color:#1D9E75}
+.setup-meta-item .lbl{font-size:12px;color:#64748B;margin-top:2px}
+
+/* LOBBY */
+.lobby{display:none;flex:1;align-items:center;justify-content:center;gap:60px;padding:32px}
+.lobby.show{display:flex}
+.lobby-qr{text-align:center}
+.lobby-qr h2{font-size:18px;font-weight:600;margin-bottom:6px}
+.lobby-qr p{font-size:13px;color:#64748B;margin-bottom:16px}
+.lobby-url{font-size:11px;color:#475569;margin-top:8px;word-break:break-all;max-width:220px}
+.lobby-info{display:flex;flex-direction:column;gap:16px;max-width:340px}
+.lobby-count{background:#1E293B;border:1px solid #334155;border-radius:16px;padding:20px;text-align:center}
+.lobby-count .num{font-size:56px;font-weight:700;color:#1D9E75;line-height:1}
+.lobby-count .sub{font-size:13px;color:#64748B;margin-top:4px}
+
+/* MAIN */
+.content{display:none;flex:1;overflow:hidden}
+.content.show{display:flex}
+.left{width:60%;padding:16px 20px;display:flex;flex-direction:column;gap:12px;border-right:1px solid #334155;overflow-y:auto}
+.right{width:40%;padding:16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.panel{background:#1E293B;border:1px solid #334155;border-radius:12px;padding:14px}
+.panel-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#64748B;margin-bottom:10px}
+
+/* Dimension pills */
+.dim-pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600}
+.ctx{background:#1D3A5F;color:#7DD3FC}
+.time{background:#1D4534;color:#6EE7B7}
+.space{background:#4A2A0A;color:#FCD34D}
+
+.q-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.q-num{font-size:13px;color:#64748B}
+.timer{margin-left:auto;font-size:22px;font-weight:700;color:#F59E0B}
+.situation{font-size:16px;line-height:1.6;color:#F8FAFC;background:#1E293B;padding:16px;border-radius:10px;border-left:4px solid #334155}
+.q-instruction{font-size:13px;color:#94A3B8;text-align:center}
+
+/* Vote bars - two poles */
+.poles-display{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.pole-row{display:flex;align-items:center;gap:10px}
+.pole-label{font-size:13px;font-weight:600;min-width:180px}
+.pole-bar-wrap{flex:1;height:28px;background:#0F172A;border-radius:6px;overflow:hidden;position:relative}
+.pole-bar{height:100%;border-radius:6px;transition:width .6s ease;display:flex;align-items:center;padding-left:8px}
+.pole-bar-text{font-size:12px;font-weight:700;color:#fff;position:relative;z-index:1}
+.pole-pct{font-size:14px;font-weight:700;min-width:40px;text-align:right}
+.pole-cnt{font-size:11px;color:#475569;min-width:28px;text-align:right}
+.split-line{height:1px;background:#334155;margin:4px 0}
+.avg-result{text-align:center;padding:10px;background:#0F172A;border-radius:8px;font-size:13px;color:#94A3B8}
+.avg-result strong{color:#F8FAFC;font-size:16px;display:block;margin-top:2px}
+
+/* Profile */
+.dim-section{margin-bottom:16px}
+.dim-section-title{font-size:12px;font-weight:600;text-transform:uppercase;color:#64748B;margin-bottom:8px;letter-spacing:.04em}
+.dim-scale{display:flex;flex-direction:column;gap:4px}
+.dim-scale-poles{display:flex;justify-content:space-between;font-size:10px;color:#475569}
+.dim-bar-track{height:10px;background:#0F172A;border-radius:5px;overflow:hidden}
+.dim-bar-fill{height:100%;border-radius:5px;transition:width .8s ease}
+.dim-bar-label{display:flex;justify-content:space-between;font-size:11px;margin-top:2px}
+.dim-bar-name{color:#94A3B8;font-weight:600}
+.dim-bar-val{font-weight:700}
+
+/* Participants */
+.participants{font-size:32px;font-weight:700;text-align:center;padding:6px 0}
+.participants-sub{font-size:12px;color:#64748B;text-align:center;margin-top:2px}
+.qr-mini{text-align:center}
+.qr-url{font-size:10px;color:#475569;margin-top:4px;word-break:break-all}
+
+/* RESULTS */
+.results-screen{display:none;padding:20px;flex-direction:column;gap:16px;overflow-y:auto;flex:1}
+.results-screen.show{display:flex}
+.r-header{text-align:center}
+.r-header h1{font-size:22px;font-weight:700;margin-bottom:4px}
+.r-header p{font-size:13px;color:#94A3B8}
+.r-dims{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.r-dim{background:#1E293B;border:1px solid #334155;border-radius:12px;padding:14px;text-align:center}
+.r-dim-name{font-size:11px;font-weight:600;text-transform:uppercase;color:#64748B;margin-bottom:8px}
+.r-dim-arrow{font-size:32px;margin:8px 0}
+.r-dim-value{font-size:15px;font-weight:700;margin-bottom:4px}
+.r-dim-sub{font-size:11px;color:#64748B;line-height:1.5}
+.r-scale{display:flex;align-items:center;gap:6px;margin:8px 0;font-size:10px;color:#475569}
+.r-scale-bar{flex:1;height:8px;background:#0F172A;border-radius:4px;overflow:hidden}
+.r-scale-fill{height:100%;border-radius:4px}
+.r-countries{background:#1E293B;border:1px solid #334155;border-radius:12px;padding:14px}
+.r-countries h3{font-size:14px;font-weight:600;margin-bottom:10px}
+.country-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.country-card{background:#0F172A;border:1px solid #334155;border-radius:8px;padding:10px;text-align:center}
+.country-name{font-size:12px;font-weight:600;margin-bottom:4px}
+.country-dims{font-size:10px;color:#64748B;line-height:1.6}
+.r-ukraine{background:#1E293B;border:2px solid #1D9E75;border-radius:12px;padding:14px}
+.r-ukraine h3{font-size:14px;font-weight:600;margin-bottom:8px;color:#6EE7B7}
+.r-ukraine p{font-size:13px;color:#94A3B8;line-height:1.6}
+</style>
+</head>
+<body>
+
+<div class="setup" id="setup">
+  <div style="font-size:40px">📡</div>
+  <h1>Концепція Едварда Холла<br>Культурний профіль України</h1>
+  <p>Студенти голосують за двома полюсами для кожної ситуації. В кінці — профіль України за трьома вимірами Холла з порівнянням країн.</p>
+  <div class="setup-meta">
+    <div class="setup-meta-item"><div class="num">12</div><div class="lbl">ситуацій</div></div>
+    <div class="setup-meta-item"><div class="num">~15</div><div class="lbl">хвилин</div></div>
+    <div class="setup-meta-item"><div class="num">3</div><div class="lbl">виміри</div></div>
+  </div>
+  <input type="text" id="session-input" placeholder="Назва сесії (напр: hall1)" value="hall1">
+  <button class="btn primary" onclick="prepareSession()" style="padding:11px 32px;font-size:15px">Згенерувати QR-код →</button>
+</div>
+
+<div class="lobby" id="lobby">
+  <div class="lobby-qr">
+    <h2>Покажіть QR-код студентам</h2>
+    <p>Студенти сканують і чекають на телефоні</p>
+    <img id="lobby-qr-img" src="" width="220" height="220" alt="QR">
+    <div class="lobby-url" id="lobby-url"></div>
+  </div>
+  <div class="lobby-info">
+    <div class="lobby-count">
+      <div class="num" id="lobby-count">0</div>
+      <div class="sub">студентів підключилися</div>
+    </div>
+    <p style="font-size:13px;color:#64748B;line-height:1.6;text-align:center">Коли всі підключилися — натисніть кнопку нижче</p>
+    <button class="btn primary" onclick="startQuiz()" style="padding:13px;font-size:15px;width:100%">▶ Розпочати</button>
+    <button class="btn" onclick="location.reload()" style="width:100%">← Назад</button>
+  </div>
+</div>
+
+<div class="topbar" id="topbar" style="display:none">
+  <span class="topbar-title">📡 Едвард Холл</span>
+  <span class="pill" id="tb-session"></span>
+  <span class="pill green" id="tb-voters">0 учасників</span>
+  <span class="pill" id="tb-qnum" style="margin-left:8px">1 / 12</span>
+  <div class="ml" style="display:flex;gap:8px">
+    <button class="btn" id="btn-prev" onclick="prevQ()" disabled>← Назад</button>
+    <button class="btn primary" id="btn-next" onclick="nextQ()">Далі →</button>
+    <button class="btn danger" onclick="endSession()">Завершити</button>
+  </div>
+</div>
+
+<div class="content" id="content">
+  <div class="left">
+    <div id="q-area" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>
+  <div class="right">
+    <div class="panel">
+      <div class="panel-title">Учасники</div>
+      <div class="participants" id="p-count">0</div>
+      <div class="participants-sub">студентів проголосували</div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Профіль України за Холлом</div>
+      <div id="profile-bars"></div>
+    </div>
+    <div class="panel qr-mini">
+      <div class="panel-title">QR-код</div>
+      <img id="qr-mini-img" src="" width="110" height="110" alt="QR">
+      <div class="qr-url" id="qr-mini-url"></div>
+    </div>
+  </div>
+</div>
+
+<div class="results-screen" id="results-screen">
+  <div class="r-header">
+    <h1>📡 Україна за концепцією Едварда Холла</h1>
+    <p id="r-sub"></p>
+  </div>
+  <div class="r-dims" id="r-dims"></div>
+  <div class="r-ukraine" id="r-ukraine"></div>
+  <div class="r-countries" id="r-countries"></div>
+  <div style="text-align:center;display:flex;gap:8px;justify-content:center;margin-top:4px">
+    <button class="btn" onclick="backToQuiz()">← Повернутися</button>
+    <button class="btn" onclick="location.reload()">Нова сесія</button>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  databaseURL: "https://hofstede-75bd5-default-rtdb.europe-west1.firebasedatabase.app"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// A=0 (лівий полюс), B=1 (правий полюс)
+const SITUATIONS = [
+  // КОНТЕКСТ (ctx) — A=низькоконтекстна, B=висококонтекстна
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",
+   poleA:"Низькоконтекстна",poleB:"Висококонтекстна",
+   poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",
+   situation:"На діловій зустрічі українські партнери домовляються про деталі усно — «ми ж розуміємо одне одного». Письмовий договір підписують формально, але орієнтуються на усну домовленість.",
+   hint:"Низькоконтекстна: все фіксується письмово. Висококонтекстна: важливий підтекст і особисті домовленості."},
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",
+   poleA:"Низькоконтекстна",poleB:"Висококонтекстна",
+   poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",
+   situation:"Керівник каже підлеглому «непогано» про його роботу — і всі розуміють, що насправді є серйозні зауваження. Прямо критикувати — некомфортно.",
+   hint:"Висококонтекстна культура уникає прямої критики. Низькоконтекстна говорить відкрито і конкретно."},
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",
+   poleA:"Низькоконтекстна",poleB:"Висококонтекстна",
+   poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",
+   situation:"Іноземний партнер надсилає детальне технічне завдання на 20 сторінок перед переговорами. Українська сторона дивується — «навіщо стільки писати, краще зустрінемось і поговоримо».",
+   hint:"Низькоконтекстна: детальна письмова комунікація — норма. Висококонтекстна: живе спілкування важливіше."},
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",
+   poleA:"Низькоконтекстна",poleB:"Висококонтекстна",
+   poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",
+   situation:"На переговорах українець довго розповідає про сім'ю, погоду, ситуацію в країні — перш ніж перейти до бізнесу. Американський партнер нетерпляче чекає переходу до справи.",
+   hint:"Висококонтекстна: особисті стосунки — основа бізнесу. Низькоконтекстна: час — гроші, переходимо одразу до суті."},
+
+  // ЧАС (time) — A=монохронна, B=поліхронна
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",
+   poleA:"Монохронна",poleB:"Поліхронна",
+   poleAcolor:"#1D9E75",poleBcolor:"#D4930A",
+   situation:"Зустріч призначена на 10:00. Українські учасники приходять о 10:10–10:15 — і вважають це нормальним. Іноземний партнер вже чекає і почувається ображеним.",
+   hint:"Монохронна: час точний і лінійний. Поліхронна: час гнучкий, кілька хвилин запізнення — не проблема."},
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",
+   poleA:"Монохронна",poleB:"Поліхронна",
+   poleAcolor:"#1D9E75",poleBcolor:"#D4930A",
+   situation:"Під час ділової зустрічі керівник одночасно відповідає на дзвінки, підписує документи і спілкується з відвідувачем. Це вважається нормальною багатозадачністю.",
+   hint:"Поліхронна: кілька справ одночасно — природно. Монохронна: одна задача за раз, перерви неприпустимі."},
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",
+   poleA:"Монохронна",poleB:"Поліхронна",
+   poleAcolor:"#1D9E75",poleBcolor:"#D4930A",
+   situation:"Дедлайн проєкту — п'ятниця. У четвер ввечері команда ще «дотискає» деталі і просить перенести здачу на понеділок — «ми зробимо якісніше».",
+   hint:"Поліхронна: дедлайни гнучкі, якість важливіша. Монохронна: дедлайн — святе, порушення неприпустиме."},
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",
+   poleA:"Монохронна",poleB:"Поліхронна",
+   poleAcolor:"#1D9E75",poleBcolor:"#D4930A",
+   situation:"Українська компанія планує проєкт на рік наперед з детальним графіком. Але постійно вносяться зміни — «обставини змінилися, адаптуємось».",
+   hint:"Поліхронна: плани — орієнтири, а не закони. Монохронна: план — це зобов'язання, змін уникають."},
+
+  // ПРОСТІР (space) — A=велика дистанція, B=мала дистанція
+  {dim:"space",dimLabel:"Проксеміка",color:"space",
+   poleA:"Велика дистанція",poleB:"Мала дистанція",
+   poleAcolor:"#64748B",poleBcolor:"#EF9F27",
+   situation:"На діловій зустрічі українські партнери вітаються потиском руки і стоять досить близько під час розмови — ближче ніж комфортно для скандинавського гостя.",
+   hint:"Мала дистанція: близький контакт — норма. Велика дистанція: особистий простір — більша зона."},
+  {dim:"space",dimLabel:"Проксеміка",color:"space",
+   poleA:"Велика дистанція",poleB:"Мала дистанція",
+   poleAcolor:"#64748B",poleBcolor:"#EF9F27",
+   situation:"Колеги в українському офісі легко заходять один до одного без стуку, обговорюють робочі питання прямо біля столу — без попереднього запису на зустріч.",
+   hint:"Мала дистанція: відкритий простір і спонтанне спілкування — норма. Велика: потрібен попередній запис."},
+  {dim:"space",dimLabel:"Проксеміка",color:"space",
+   poleA:"Велика дистанція",poleB:"Мала дистанція",
+   poleAcolor:"#64748B",poleBcolor:"#EF9F27",
+   situation:"Після успішних переговорів українські бізнесмени можуть обійняти партнера або поплескати по плечу — як знак довіри і теплого ставлення.",
+   hint:"Мала дистанція і контактна культура: дотик — знак довіри. Велика: фізичний контакт у бізнесі неприйнятний."},
+  {dim:"space",dimLabel:"Проксеміка",color:"space",
+   poleA:"Велика дистанція",poleB:"Мала дистанція",
+   poleAcolor:"#64748B",poleBcolor:"#EF9F27",
+   situation:"В українському офісі відкритий простір (open space) і гучні розмови — норма. Іноземний колега ставить навушники і просить не шуміти — для нього це стрес.",
+   hint:"Мала просторова дистанція: гучне відкрите середовище — комфортно. Велика: потрібна тиша і особистий простір."},
+];
+
+const DIM_META = {
+  ctx:{label:"Контекст",lo:"Низько-\nконтекстна",hi:"Висококонтекстна",color:"#8B1A6B",loColor:"#378ADD"},
+  time:{label:"Час",lo:"Монохронна",hi:"Поліхронна",color:"#D4930A",loColor:"#1D9E75"},
+  space:{label:"Простір",lo:"Велика\nдистанція",hi:"Мала дистанція",color:"#EF9F27",loColor:"#64748B"},
+};
+
+let SESSION="", currentQ=0, timerInterval=null, timerSec=60;
+let sessionRef=null, currentVotes={};
+
+function qrUrl(text,size){
+  return "https://api.qrserver.com/v1/create-qr-code/?size="+size+"x"+size+"&data="+encodeURIComponent(text)+"&bgcolor=ffffff&color=000000&margin=8";
+}
+
+async function prepareSession(){
+  SESSION=document.getElementById("session-input").value.trim()||"hall1";
+  sessionRef=db.ref("hall/"+SESSION);
+  await sessionRef.set({phase:"waiting",currentQ:0,votes:{}});
+  const voteUrl=location.origin+"/hall-vote.html?s="+encodeURIComponent(SESSION);
+  document.getElementById("lobby-qr-img").src=qrUrl(voteUrl,220);
+  document.getElementById("lobby-url").textContent=voteUrl;
+  document.getElementById("setup").style.display="none";
+  document.getElementById("lobby").classList.add("show");
+  db.ref("hall/"+SESSION+"/connected").on("value",snap=>{
+    const c=snap.val()?Object.keys(snap.val()).length:0;
+    document.getElementById("lobby-count").textContent=c;
+  });
+}
+
+async function startQuiz(){
+  const voteUrl=location.origin+"/hall-vote.html?s="+encodeURIComponent(SESSION);
+  document.getElementById("qr-mini-img").src=qrUrl(voteUrl,110);
+  document.getElementById("qr-mini-url").textContent=voteUrl;
+  document.getElementById("tb-session").textContent="· "+SESSION;
+  await sessionRef.update({phase:"voting",currentQ:0});
+  document.getElementById("lobby").classList.remove("show");
+  document.getElementById("topbar").style.display="flex";
+  document.getElementById("content").classList.add("show");
+  currentQ=0;
+  renderQuestion();
+  sessionRef.on("value",snap=>{
+    const data=snap.val()||{};
+    currentVotes=data.votes||{};
+    updateVoteDisplay();
+    updateProfile();
+  });
+}
+
+function getVotesForQ(qIdx){
+  const votes=currentVotes["q"+qIdx]||{};
+  const total=Object.keys(votes).length;
+  const countA=Object.values(votes).filter(v=>v===0).length;
+  const countB=Object.values(votes).filter(v=>v===1).length;
+  return {total,countA,countB,pctA:total?Math.round(countA/total*100):0,pctB:total?Math.round(countB/total*100):0};
+}
+
+function getDimScore(dim){
+  const qs=SITUATIONS.map((s,i)=>({...s,idx:i})).filter(s=>s.dim===dim);
+  let totalB=0,count=0;
+  qs.forEach(s=>{
+    const {total,countB}=getVotesForQ(s.idx);
+    if(total===0) return;
+    totalB+=countB/total;
+    count++;
+  });
+  return count>0?Math.round(totalB/count*100):50;
+}
+
+function updateVoteDisplay(){
+  const s=SITUATIONS[currentQ];
+  const {total,countA,countB,pctA,pctB}=getVotesForQ(currentQ);
+  document.getElementById("p-count").textContent=total;
+  document.getElementById("tb-voters").textContent=total+" учасників";
+
+  const barA=document.getElementById("pole-bar-A");
+  const barB=document.getElementById("pole-bar-B");
+  const pA=document.getElementById("pole-pct-A");
+  const pB=document.getElementById("pole-pct-B");
+  const cA=document.getElementById("pole-cnt-A");
+  const cB=document.getElementById("pole-cnt-B");
+
+  if(barA){barA.style.width=pctA+"%";}
+  if(barB){barB.style.width=pctB+"%";}
+  if(pA)pA.textContent=pctA+"%";
+  if(pB)pB.textContent=pctB+"%";
+  if(cA)cA.textContent=countA;
+  if(cB)cB.textContent=countB;
+
+  const winner=document.getElementById("vote-winner");
+  if(winner&&total>0){
+    const w=pctA>=pctB?s.poleA:s.poleB;
+    const wPct=pctA>=pctB?pctA:pctB;
+    winner.innerHTML=`Переважає: <strong>${w}</strong> (${wPct}%)`;
+  }
+}
+
+function updateProfile(){
+  const html=Object.entries(DIM_META).map(([k,d])=>{
+    const score=getDimScore(k);
+    const lbl=score>=60?d.hi:score<=40?d.lo:"Перехідна";
+    const color=score>=50?d.color:d.loColor;
+    return `<div class="dim-section">
+      <div class="dim-section-title">${d.label}</div>
+      <div class="dim-scale">
+        <div class="dim-scale-poles"><span>${d.lo}</span><span>${d.hi}</span></div>
+        <div class="dim-bar-track">
+          <div class="dim-bar-fill" style="width:${score}%;background:${color}"></div>
+        </div>
+        <div class="dim-bar-label">
+          <span class="dim-bar-name"></span>
+          <span class="dim-bar-val" style="color:${color}">${lbl} (${score}%)</span>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  document.getElementById("profile-bars").innerHTML=html;
+}
+
+function renderQuestion(){
+  if(currentQ>=SITUATIONS.length){endSession();return;}
+  const s=SITUATIONS[currentQ];
+  document.getElementById("tb-qnum").textContent=`${currentQ+1} / ${SITUATIONS.length}`;
+  document.getElementById("btn-prev").disabled=currentQ===0;
+  document.getElementById("btn-next").textContent=currentQ===SITUATIONS.length-1?"Завершити →":"Далі →";
+
+  document.getElementById("q-area").innerHTML=`
+    <div class="q-meta">
+      <span class="q-num">Ситуація ${currentQ+1} з ${SITUATIONS.length}</span>
+      <span class="dim-pill ${s.color}">${s.dimLabel}</span>
+      <span class="timer" id="timer-el">60</span>
+    </div>
+    <div class="situation">${s.situation}</div>
+    <div class="q-instruction">Студенти обирають на телефоні: <strong style="color:${s.poleAcolor}">${s.poleA}</strong> або <strong style="color:${s.poleBcolor}">${s.poleB}</strong></div>
+    <div class="poles-display">
+      <div class="pole-row">
+        <div class="pole-label" style="color:${s.poleAcolor}">🅐 ${s.poleA}</div>
+        <div class="pole-bar-wrap">
+          <div class="pole-bar" id="pole-bar-A" style="width:0%;background:${s.poleAcolor}">
+            <span class="pole-bar-text" id="pole-pct-A">0%</span>
+          </div>
+        </div>
+        <div class="pole-cnt" id="pole-cnt-A">0</div>
+      </div>
+      <div class="split-line"></div>
+      <div class="pole-row">
+        <div class="pole-label" style="color:${s.poleBcolor}">🅑 ${s.poleB}</div>
+        <div class="pole-bar-wrap">
+          <div class="pole-bar" id="pole-bar-B" style="width:0%;background:${s.poleBcolor}">
+            <span class="pole-bar-text" id="pole-pct-B">0%</span>
+          </div>
+        </div>
+        <div class="pole-cnt" id="pole-cnt-B">0</div>
+      </div>
+    </div>
+    <div class="avg-result" id="vote-winner">Очікуємо відповідей...</div>
+    <div style="font-size:11px;color:#475569;font-style:italic;padding:4px 0">${s.hint}</div>`;
+
+  startTimer();
+}
+
+function startTimer(){
+  clearInterval(timerInterval);timerSec=60;
+  timerInterval=setInterval(()=>{
+    timerSec--;
+    const el=document.getElementById("timer-el");
+    if(el){el.textContent=timerSec;el.style.color=timerSec<=10?"#E24B4A":"#F59E0B";}
+    if(timerSec<=0)clearInterval(timerInterval);
+  },1000);
+}
+
+async function nextQ(){
+  if(currentQ>=SITUATIONS.length-1){endSession();return;}
+  currentQ++;
+  await sessionRef.update({currentQ,phase:"voting"});
+  renderQuestion();
+}
+
+async function prevQ(){
+  if(currentQ<=0)return;
+  currentQ--;
+  await sessionRef.update({currentQ,phase:"voting"});
+  renderQuestion();
+}
+
+async function endSession(){
+  clearInterval(timerInterval);
+  await sessionRef.update({phase:"results"});
+  showResults();
+}
+
+function showResults(){
+  document.getElementById("content").classList.remove("show");
+  document.getElementById("topbar").style.display="none";
+  document.getElementById("results-screen").classList.add("show");
+
+  const totalVoters=Math.max(...Object.values(currentVotes).map(v=>Object.keys(v).length),0);
+  document.getElementById("r-sub").textContent=`${totalVoters} учасників · ${SITUATIONS.length} ситуацій`;
+
+  const ctxScore=getDimScore("ctx");
+  const timeScore=getDimScore("time");
+  const spaceScore=getDimScore("space");
+
+  const ctxLabel=ctxScore>=60?"Висококонтекстна":ctxScore<=40?"Низькоконтекстна":"Перехідна";
+  const timeLabel=timeScore>=60?"Поліхронна":timeScore<=40?"Монохронна":"Перехідна";
+  const spaceLabel=spaceScore>=60?"Мала дистанція":spaceScore<=40?"Велика дистанція":"Перехідна";
+
+  document.getElementById("r-dims").innerHTML=`
+    <div class="r-dim">
+      <div class="r-dim-name">Контекст комунікації</div>
+      <div class="r-dim-arrow">📝</div>
+      <div class="r-dim-value" style="color:#8B1A6B">${ctxLabel}</div>
+      <div class="r-scale">
+        <span style="font-size:10px;color:#378ADD;min-width:60px">Низький</span>
+        <div class="r-scale-bar"><div class="r-scale-fill" style="width:${ctxScore}%;background:#8B1A6B"></div></div>
+        <span style="min-width:20px;text-align:right">${ctxScore}%</span>
+      </div>
+      <div class="r-dim-sub">Україна — переважно висококонтекстна культура з елементами переходу до прямої комунікації</div>
+    </div>
+    <div class="r-dim">
+      <div class="r-dim-name">Ставлення до часу</div>
+      <div class="r-dim-arrow">⏰</div>
+      <div class="r-dim-value" style="color:#D4930A">${timeLabel}</div>
+      <div class="r-scale">
+        <span style="font-size:10px;color:#1D9E75;min-width:60px">Моно</span>
+        <div class="r-scale-bar"><div class="r-scale-fill" style="width:${timeScore}%;background:#D4930A"></div></div>
+        <span style="min-width:20px;text-align:right">${timeScore}%</span>
+      </div>
+      <div class="r-dim-sub">Радянський спадок дає поліхронність, але євроінтеграція тягне до монохронності</div>
+    </div>
+    <div class="r-dim">
+      <div class="r-dim-name">Проксеміка</div>
+      <div class="r-dim-arrow">🤝</div>
+      <div class="r-dim-value" style="color:#EF9F27">${spaceLabel}</div>
+      <div class="r-scale">
+        <span style="font-size:10px;color:#64748B;min-width:60px">Велика</span>
+        <div class="r-scale-bar"><div class="r-scale-fill" style="width:${spaceScore}%;background:#EF9F27"></div></div>
+        <span style="min-width:20px;text-align:right">${spaceScore}%</span>
+      </div>
+      <div class="r-dim-sub">Контактна культура — близька дистанція і тілесний контакт у діловому спілкуванні</div>
+    </div>`;
+
+  document.getElementById("r-ukraine").innerHTML=`
+    <h3>🇺🇦 Україна за Холлом: ключові висновки</h3>
+    <p>
+      <strong>Контекст:</strong> Висококонтекстна — багато невербального, важливі особисті стосунки, підтекст і «розуміння без слів». Пряма критика уникається.<br><br>
+      <strong>Час:</strong> Поліхронна з тенденцією до змін — гнучке ставлення до часу, багатозадачність, дедлайни — орієнтири. Молоде покоління і IT-сектор поступово стають монохроннішими.<br><br>
+      <strong>Простір:</strong> Контактна культура — близька фізична дистанція, відкритий простір у спілкуванні, тілесний контакт як знак довіри.
+    </p>`;
+
+  document.getElementById("r-countries").innerHTML=`
+    <h3>Порівняння з іншими країнами</h3>
+    <div class="country-grid">
+      <div class="country-card">
+        <div class="country-name">🇩🇪 Німеччина</div>
+        <div class="country-dims">Низькоконтекстна<br>Монохронна<br>Велика дистанція</div>
+      </div>
+      <div class="country-card">
+        <div class="country-name">🇺🇸 США</div>
+        <div class="country-dims">Низькоконтекстна<br>Монохронна<br>Середня дистанція</div>
+      </div>
+      <div class="country-card">
+        <div class="country-name">🇯🇵 Японія</div>
+        <div class="country-dims">Висококонтекстна<br>Монохронна<br>Велика дистанція</div>
+      </div>
+      <div class="country-card">
+        <div class="country-name">🇸🇦 Арабські країни</div>
+        <div class="country-dims">Висококонтекстна<br>Поліхронна<br>Мала дистанція</div>
+      </div>
+      <div class="country-card">
+        <div class="country-name">🇧🇷 Бразилія</div>
+        <div class="country-dims">Висококонтекстна<br>Поліхронна<br>Мала дистанція</div>
+      </div>
+      <div class="country-card" style="border-color:#1D9E75">
+        <div class="country-name">🇺🇦 Україна</div>
+        <div class="country-dims" style="color:#6EE7B7">Висококонтекстна<br>Поліхронна<br>Мала дистанція</div>
+      </div>
+    </div>`;
+}
+
+function backToQuiz(){
+  document.getElementById("results-screen").classList.remove("show");
+  document.getElementById("topbar").style.display="flex";
+  document.getElementById("content").classList.add("show");
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Холл · Голосування</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0F172A;color:#F8FAFC;min-height:100vh;display:flex;flex-direction:column}
+.top{background:#1E293B;padding:10px 16px;display:flex;align-items:center;border-bottom:1px solid #334155}
+.top-title{font-size:13px;font-weight:600;color:#94A3B8}
+.top-session{margin-left:auto;font-size:11px;background:#334155;padding:3px 10px;border-radius:20px;color:#94A3B8}
+.main{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+
+.waiting{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:16px;text-align:center;padding:32px;min-height:60vh}
+.pulse{width:64px;height:64px;border-radius:50%;background:#8B1A6B;display:flex;align-items:center;justify-content:center;font-size:28px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(139,26,107,.4)}50%{box-shadow:0 0 0 16px rgba(139,26,107,0)}}
+
+.q-card{background:#1E293B;border:1px solid #334155;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.dim-pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.ctx{background:#2D1B3D;color:#C084FC}
+.time{background:#1D4534;color:#6EE7B7}
+.space{background:#4A2A0A;color:#FCD34D}
+.situation-text{font-size:15px;line-height:1.6;color:#F8FAFC;background:#0F172A;padding:14px;border-radius:10px;border-left:3px solid #334155}
+.q-instruction{font-size:13px;color:#94A3B8;text-align:center}
+
+.poles-wrap{display:flex;flex-direction:column;gap:12px}
+.pole-btn{width:100%;padding:18px 20px;border-radius:14px;border:2px solid #334155;background:#0F172A;color:#F8FAFC;font-size:15px;font-weight:600;cursor:pointer;text-align:center;transition:all .15s;-webkit-tap-highlight-color:transparent;line-height:1.3}
+.pole-btn:active{transform:scale(.97)}
+.pole-btn.selected-A{border-color:#378ADD;background:#1D3A5F;color:#7DD3FC}
+.pole-btn.selected-B{border-color:#8B1A6B;background:#2D1B3D;color:#C084FC}
+.pole-btn.disabled{opacity:.4;pointer-events:none}
+.pole-divider{text-align:center;font-size:12px;color:#475569;padding:2px 0}
+
+.voted-box{background:#0D3D2E;border:1.5px solid #1D9E75;border-radius:14px;padding:16px;text-align:center;color:#6EE7B7;font-size:15px;font-weight:500}
+.voted-sub{font-size:13px;color:#059669;margin-top:5px}
+.q-progress{font-size:12px;color:#475569;text-align:center}
+
+.results-wrap{padding:4px;display:flex;flex-direction:column;gap:12px}
+.r-title{font-size:20px;font-weight:700;text-align:center;margin-top:8px}
+.r-sub{font-size:13px;color:#64748B;text-align:center}
+.r-dim{background:#1E293B;border:1px solid #334155;border-radius:12px;padding:14px;text-align:center}
+.r-dim-name{font-size:11px;font-weight:600;text-transform:uppercase;color:#64748B;margin-bottom:6px}
+.r-dim-val{font-size:16px;font-weight:700;margin-bottom:4px}
+.r-bar-wrap{height:8px;background:#0F172A;border-radius:4px;overflow:hidden}
+.r-bar-fill{height:100%;border-radius:4px;transition:width 1s ease}
+.r-poles{display:flex;justify-content:space-between;font-size:10px;color:#475569;margin-top:3px}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="top-title">📡 Едвард Холл · Голосування</span>
+  <span class="top-session" id="session-lbl">—</span>
+</div>
+<div id="app" class="main">
+  <div class="waiting">
+    <div class="pulse">📡</div>
+    <div>
+      <div style="font-size:18px;font-weight:600;margin-bottom:8px">Очікуємо початку</div>
+      <div style="font-size:14px;color:#94A3B8">Ситуація з'явиться автоматично</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  databaseURL: "https://hofstede-75bd5-default-rtdb.europe-west1.firebasedatabase.app"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const SITUATIONS=[
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",poleA:"🅐  Низькоконтекстна",poleB:"🅑  Висококонтекстна",poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",text:"На діловій зустрічі українські партнери домовляються про деталі усно — «ми ж розуміємо одне одного». Письмовий договір підписують формально, але орієнтуються на усну домовленість."},
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",poleA:"🅐  Низькоконтекстна",poleB:"🅑  Висококонтекстна",poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",text:"Керівник каже підлеглому «непогано» про його роботу — і всі розуміють, що насправді є серйозні зауваження. Прямо критикувати — некомфортно."},
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",poleA:"🅐  Низькоконтекстна",poleB:"🅑  Висококонтекстна",poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",text:"Іноземний партнер надсилає детальне технічне завдання на 20 сторінок перед переговорами. Українська сторона дивується — «навіщо стільки писати, краще зустрінемось і поговоримо»."},
+  {dim:"ctx",dimLabel:"Контекст комунікації",color:"ctx",poleA:"🅐  Низькоконтекстна",poleB:"🅑  Висококонтекстна",poleAcolor:"#378ADD",poleBcolor:"#8B1A6B",text:"На переговорах українець довго розповідає про сім'ю, погоду, ситуацію в країні — перш ніж перейти до бізнесу. Американський партнер нетерпляче чекає переходу до справи."},
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",poleA:"🅐  Монохронна",poleB:"🅑  Поліхронна",poleAcolor:"#1D9E75",poleBcolor:"#D4930A",text:"Зустріч призначена на 10:00. Українські учасники приходять о 10:10–10:15 — і вважають це нормальним. Іноземний партнер вже чекає і почувається ображеним."},
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",poleA:"🅐  Монохронна",poleB:"🅑  Поліхронна",poleAcolor:"#1D9E75",poleBcolor:"#D4930A",text:"Під час ділової зустрічі керівник одночасно відповідає на дзвінки, підписує документи і спілкується з відвідувачем. Це вважається нормальною багатозадачністю."},
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",poleA:"🅐  Монохронна",poleB:"🅑  Поліхронна",poleAcolor:"#1D9E75",poleBcolor:"#D4930A",text:"Дедлайн проєкту — п'ятниця. У четвер ввечері команда ще «дотискає» деталі і просить перенести здачу на понеділок — «ми зробимо якісніше»."},
+  {dim:"time",dimLabel:"Ставлення до часу",color:"time",poleA:"🅐  Монохронна",poleB:"🅑  Поліхронна",poleAcolor:"#1D9E75",poleBcolor:"#D4930A",text:"Українська компанія планує проєкт на рік наперед з детальним графіком. Але постійно вносяться зміни — «обставини змінилися, адаптуємось»."},
+  {dim:"space",dimLabel:"Проксеміка",color:"space",poleA:"🅐  Велика дистанція",poleB:"🅑  Мала дистанція",poleAcolor:"#64748B",poleBcolor:"#EF9F27",text:"На діловій зустрічі українські партнери вітаються потиском руки і стоять досить близько під час розмови — ближче ніж комфортно для скандинавського гостя."},
+  {dim:"space",dimLabel:"Проксеміка",color:"space",poleA:"🅐  Велика дистанція",poleB:"🅑  Мала дистанція",poleAcolor:"#64748B",poleBcolor:"#EF9F27",text:"Колеги в українському офісі легко заходять один до одного без стуку, обговорюють робочі питання прямо біля столу — без попереднього запису на зустріч."},
+  {dim:"space",dimLabel:"Проксеміка",color:"space",poleA:"🅐  Велика дистанція",poleB:"🅑  Мала дистанція",poleAcolor:"#64748B",poleBcolor:"#EF9F27",text:"Після успішних переговорів українські бізнесмени можуть обійняти партнера або поплескати по плечу — як знак довіри і теплого ставлення."},
+  {dim:"space",dimLabel:"Проксеміка",color:"space",poleA:"🅐  Велика дистанція",poleB:"🅑  Мала дистанція",poleAcolor:"#64748B",poleBcolor:"#EF9F27",text:"В українському офісі відкритий простір (open space) і гучні розмови — норма. Іноземний колега ставить навушники і просить не шуміти — для нього це стрес."},
+];
+
+const DIM_META={
+  ctx:{label:"Контекст",lo:"Низькоконтекстна",hi:"Висококонтекстна",color:"#8B1A6B"},
+  time:{label:"Час",lo:"Монохронна",hi:"Поліхронна",color:"#D4930A"},
+  space:{label:"Простір",lo:"Велика дистанція",hi:"Мала дистанція",color:"#EF9F27"},
+};
+
+const params=new URLSearchParams(location.search);
+const SESSION=params.get("s")||"default";
+const STUDENT_ID="st_"+Math.random().toString(36).slice(2,9);
+document.getElementById("session-lbl").textContent="сесія: "+SESSION;
+
+const sessionRef=db.ref("hall/"+SESSION);
+const voted={};
+let currentPhase="waiting",currentQIdx=-1;
+
+db.ref("hall/"+SESSION+"/connected/"+STUDENT_ID).set(true);
+db.ref("hall/"+SESSION+"/connected/"+STUDENT_ID).onDisconnect().remove();
+
+function showWaiting(){
+  document.getElementById("app").innerHTML=`
+    <div class="waiting">
+      <div class="pulse">📡</div>
+      <div>
+        <div style="font-size:18px;font-weight:600;margin-bottom:8px">Очікуємо початку</div>
+        <div style="font-size:14px;color:#94A3B8">Ситуація з'явиться автоматично</div>
+      </div>
+    </div>`;
+}
+
+function showSituation(qIdx){
+  const s=SITUATIONS[qIdx];
+  const myVote=voted[qIdx];
+  const hasVoted=myVote!==undefined;
+  const selectedA=hasVoted&&myVote===0;
+  const selectedB=hasVoted&&myVote===1;
+
+  document.getElementById("app").innerHTML=`
+    <div class="q-card">
+      <div><span class="dim-pill ${s.color}">${s.dimLabel}</span></div>
+      <div class="situation-text">${s.text}</div>
+      <div class="q-instruction">Яка культура краще описує цю ситуацію?</div>
+      <div class="poles-wrap">
+        <button class="pole-btn ${selectedA?'selected-A':''} ${hasVoted?'disabled':''}"
+          style="border-color:${hasVoted?'':s.poleAcolor}"
+          onclick="vote(${qIdx},0)">${s.poleA}</button>
+        <div class="pole-divider">або</div>
+        <button class="pole-btn ${selectedB?'selected-B':''} ${hasVoted?'disabled':''}"
+          style="border-color:${hasVoted?'':s.poleBcolor}"
+          onclick="vote(${qIdx},1)">${s.poleB}</button>
+      </div>
+      ${hasVoted?`<div class="voted-box">✓ Відповідь прийнята<div class="voted-sub">Чекайте наступної ситуації</div></div>`:""}
+    </div>
+    <div class="q-progress">Ситуація ${qIdx+1} з ${SITUATIONS.length}</div>`;
+}
+
+async function vote(qIdx,val){
+  if(voted[qIdx]!==undefined)return;
+  voted[qIdx]=val;
+  await db.ref("hall/"+SESSION+"/votes/q"+qIdx+"/"+STUDENT_ID).set(val);
+  showSituation(qIdx);
+}
+
+function showResults(){
+  const ds={ctx:{b:0,t:0},time:{b:0,t:0},space:{b:0,t:0}};
+  Object.entries(voted).forEach(([qi,val])=>{
+    const s=SITUATIONS[parseInt(qi)];
+    ds[s.dim].t++;
+    if(val===1)ds[s.dim].b++;
+  });
+  const dimCards=Object.entries(DIM_META).map(([k,d])=>{
+    const s=ds[k];
+    const pct=s.t>0?Math.round(s.b/s.t*100):50;
+    const lbl=pct>=60?d.hi:pct<=40?d.lo:"Перехідна";
+    return `<div class="r-dim">
+      <div class="r-dim-name">${d.label}</div>
+      <div class="r-dim-val" style="color:${d.color}">${lbl}</div>
+      <div class="r-bar-wrap"><div class="r-bar-fill" style="width:${pct}%;background:${d.color}"></div></div>
+      <div class="r-poles"><span>${d.lo}</span><span>${d.hi}</span></div>
+    </div>`;
+  }).join("");
+
+  document.getElementById("app").innerHTML=`
+    <div class="results-wrap">
+      <div style="font-size:32px;text-align:center">📡</div>
+      <div class="r-title">Ваша оцінка України</div>
+      <div class="r-sub">За концепцією Едварда Холла</div>
+      ${dimCards}
+      <div style="font-size:12px;color:#475569;text-align:center;padding:8px">Подивіться на загальний профіль групи на головному екрані</div>
+    </div>`;
+}
+
+sessionRef.on("value",snap=>{
+  const data=snap.val();
+  if(!data)return;
+  const newPhase=data.phase||"waiting";
+  const newQIdx=data.currentQ||0;
+  if(newPhase==="results"){
+    if(currentPhase!=="results"){currentPhase="results";showResults();}
+    return;
+  }
+  if(newPhase==="waiting"){
+    if(currentPhase!=="waiting"){currentPhase="waiting";currentQIdx=-1;showWaiting();}
+    return;
+  }
+  if(newPhase==="voting"){
+    if(currentPhase!=="voting"||newQIdx!==currentQIdx){
+      currentPhase="voting";currentQIdx=newQIdx;showSituation(newQIdx);
+    }
+  }
+});
+</script>
+</body>
+</html>
